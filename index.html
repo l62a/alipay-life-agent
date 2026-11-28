@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小账本管家 — 生活记账 + 办事提醒智能体</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">账</div>
+    <div>
+      <h1>小账本管家</h1>
+      <p>生活记账 + 办事提醒智能体 · 一句话记账，说说话就办好</p>
+    </div>
+  </div>
+  <div class="top-right">
+    <span id="planBadge" class="badge free">免费版</span>
+    <button id="seedBtn" class="btn ghost" type="button">一键填演示数据</button>
+    <button id="clearBtn" class="btn ghost danger" type="button">清空数据</button>
+  </div>
+</header>
+
+<div class="demo-note">
+  <strong>演示说明：</strong>本应用是纯前端演示版，数据只存在你这台设备的浏览器里（localStorage），不上传服务器。
+  支付默认开着<strong>演示模式</strong>，不用真付钱也能走完“下单 → 支付 → 开通 → 交付”全流程。
+  真上线时需在支付宝开放平台建应用、配商户信息，见 <code>alipay-config.example.js</code>。
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="book" type="button">💰 记账</button>
+  <button class="tab" data-tab="todo" type="button">✅ 办事提醒 <span id="todoCount" class="count">0</span></button>
+  <button class="tab" data-tab="agent" type="button">🤖 智能体对话</button>
+  <button class="tab" data-tab="pro" type="button">⭐ 高级版 · 支付宝支付</button>
+</nav>
+
+<main>
+  <!-- 记账 -->
+  <section id="tab-book" class="panel active">
+    <div class="cards">
+      <div class="stat"><span>本月收入</span><strong id="mIncome" class="green">¥0.00</strong></div>
+      <div class="stat"><span>本月支出</span><strong id="mExpense" class="red">¥0.00</strong></div>
+      <div class="stat"><span>本月结余</span><strong id="mBalance">¥0.00</strong></div>
+      <div class="stat"><span>本月共记</span><strong id="mCount">0 笔</strong></div>
+    </div>
+
+    <form id="bookForm" class="form-card">
+      <h2>记一笔</h2>
+      <div class="row">
+        <label>类型
+          <select id="bkType"><option value="expense">支出</option><option value="income">收入</option></select>
+        </label>
+        <label>金额（元）
+          <input id="bkAmount" type="number" min="0.01" step="0.01" placeholder="例如 28" required>
+        </label>
+        <label>分类
+          <select id="bkCat"></select>
+        </label>
+        <label>日期
+          <input id="bkDate" type="date" required>
+        </label>
+      </div>
+      <label>备注
+        <input id="bkNote" type="text" placeholder="例如：午饭 / 打车 / 工资" maxlength="60">
+      </label>
+      <button class="btn primary" type="submit">记下来</button>
+      <p class="hint">也可以去“智能体对话”里说一句话记账，比如：午饭花了28块。</p>
+    </form>
+
+    <div class="form-card">
+      <div class="row space">
+        <h2>本月分类统计</h2>
+        <div>
+          <input id="searchInput" type="search" placeholder="搜备注 / 分类…" aria-label="搜索记账">
+          <select id="monthFilter" aria-label="月份筛选"></select>
+        </div>
+      </div>
+      <canvas id="catChart" width="720" height="220" aria-label="分类支出图表"></canvas>
+      <p id="catSummary" class="hint"></p>
+      <table class="table">
+        <thead><tr><th>日期</th><th>类型</th><th>分类</th><th>备注</th><th>金额</th><th></th></tr></thead>
+        <tbody id="bookList"></tbody>
+      </table>
+      <p id="emptyBook" class="hint">还没有记账。点上面“一键填演示数据”可以先看看效果。</p>
+    </div>
+  </section>
+
+  <!-- 待办 -->
+  <section id="tab-todo" class="panel">
+    <form id="todoForm" class="form-card">
+      <h2>加一个待办</h2>
+      <div class="row">
+        <label class="grow">事情
+          <input id="tdTitle" type="text" placeholder="例如：交水电费" maxlength="80" required>
+        </label>
+        <label>截止日期
+          <input id="tdDue" type="date">
+        </label>
+        <label>重要程度
+          <select id="tdPriority"><option value="普通">普通</option><option value="重要">重要</option><option value="很急">很急</option></select>
+        </label>
+      </div>
+      <button class="btn primary" type="submit">加到清单</button>
+      <p class="hint" id="todoLimitHint">免费版待办最多 10 条未完成，开通高级版不限条数。</p>
+    </form>
+    <div class="form-card">
+      <h2>我的待办</h2>
+      <ul id="todoList" class="todo-list"></ul>
+      <p id="emptyTodo" class="hint">还没有待办。试试在智能体里说：“提醒我明天交水电费”。</p>
+    </div>
+  </section>
+
+  <!-- 智能体 -->
+  <section id="tab-agent" class="panel">
+    <div class="form-card">
+      <h2>跟小账本管家说话</h2>
+      <p class="hint">不用打字记账，直接说人话。本地规则先帮你解析，之后可接大模型（接口在 <code>app.js</code> 的 <code>callLLM()</code>，Key 只存在浏览器设置里，绝不写进代码）。</p>
+      <div id="chatLog" class="chat" aria-live="polite"></div>
+      <form id="chatForm" class="row">
+        <input id="chatInput" type="text" placeholder="试试：午饭花了28块 / 这个月花了多少 / 提醒我明天交水电费" maxlength="200" autocomplete="off">
+        <button class="btn primary" type="submit">发送</button>
+      </form>
+      <div class="chips">
+        <button type="button" data-say="午饭花了28块">午饭花了28块</button>
+        <button type="button" data-say="打车花了15块">打车花了15块</button>
+        <button type="button" data-say="这个月花了多少？">这个月花了多少？</button>
+        <button type="button" data-say="餐饮这个月花了多少？">餐饮花了多少？</button>
+        <button type="button" data-say="提醒我明天交水电费">提醒我明天交水电费</button>
+        <button type="button" data-say="还有什么没做完？">还有什么没做完？</button>
+      </div>
+      <details class="llm-box">
+        <summary>接大模型设置（可选，不填也能用本地解析）</summary>
+        <label>接口地址 <input id="llmEndpoint" type="url" placeholder="https://你的大模型接口/chat/completions"></label>
+        <label>模型名 <input id="llmModel" type="text" placeholder="例如 glm-4.7-flash"></label>
+        <label>API Key（只存本机浏览器，不上传） <input id="llmKey" type="password" placeholder="留空则只用本地解析"></label>
+        <button id="saveLlmBtn" class="btn" type="button">保存到本机</button>
+        <span id="llmSaved" class="hint"></span>
+      </details>
+    </div>
+  </section>
+
+  <!-- 高级版 / 支付 -->
+  <section id="tab-pro" class="panel">
+    <div class="form-card">
+      <h2>高级版 · ¥9.9 / 月</h2>
+      <ul class="pro-list">
+        <li>✅ 月度报表：按月收入、支出、分类占比，一键看明白</li>
+        <li>✅ 导出 CSV：记账随时导出来，备份不丢</li>
+        <li>✅ 待办不限条数，免费版最多 10 条未完成</li>
+        <li>✅ 自定义分类（高级版专属）</li>
+      </ul>
+      <p>免费版：记账、待办、智能体对话都能用，只是没有上面这几项。</p>
+      <div class="row">
+        <label>选择价格
+          <select id="priceSelect">
+            <option value="9.9">高级版 ¥9.9 / 月（正式价）</option>
+            <option value="0.01">¥0.01 测试价（走全流程用）</option>
+          </select>
+        </label>
+        <label class="switch">演示模式（不真扣钱）
+          <input id="demoPayToggle" type="checkbox" checked> <span id="demoPayLabel">开</span>
+        </label>
+      </div>
+      <button id="payBtn" class="btn primary big" type="button">用支付宝开通高级版</button>
+      <button id="exportBtn" class="btn" type="button">导出本月记账 CSV（高级版）</button>
+      <p class="hint" id="payHint"></p>
+    </div>
+    <div class="form-card">
+      <h2>我的订单</h2>
+      <table class="table">
+        <thead><tr><th>订单号</th><th>金额</th><th>状态</th><th>时间</th><th>模式</th></tr></thead>
+        <tbody id="orderList"></tbody>
+      </table>
+      <p id="emptyOrder" class="hint">还没有订单。点上面开通，走一遍就是一笔订单。</p>
+      <h3>真实支付宝接入说明（给评委 / 开发者看）</h3>
+      <ol class="steps">
+        <li>在支付宝开放平台创建应用，拿到 <code>appId</code>，签约“手机网站支付 / 当面付 / JSAPI 支付”。</li>
+        <li>把 <code>alipay-config.example.js</code> 复制成服务端配置，<code>appId</code>、商户私钥、支付宝公钥只放服务端环境变量，<strong>绝不写进前端代码</strong>。</li>
+        <li>前端 <code>payment.js</code> 的 <code>createAlipayOrder()</code> 在真实模式下会向你自己的后端 <code>POST /api/alipay/create</code>，后端用支付宝 SDK 签名后返回支付链接，前端再拉起支付宝收银台。</li>
+        <li>支付成功后支付宝异步通知你的后端，后端验签后把订单置为“已支付”，再给用户开通高级版。前端绝不只凭页面回调就开通。</li>
+        <li>演示模式就是上面第 3–4 步的本地模拟：生成订单号、模拟收银台、模拟回调，全程不扣钱，订单状态同样会写进“我的订单”。</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<!-- 模拟支付宝收银台 -->
+<div id="paySheet" class="sheet-backdrop" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="支付宝收银台（演示）">
+    <h2>支付宝收银台 <span class="demo-tag">演示模式 · 不扣钱</span></h2>
+    <p>商品：小账本管家高级版（1个月）</p>
+    <p>金额：<strong id="sheetAmount">¥9.90</strong></p>
+    <p>订单号：<code id="sheetOrder"></code></p>
+    <p class="hint">演示：点“确认支付”会模拟 2 秒支付过程，不会真的扣你的钱。真实模式下这里会拉起真正的支付宝收银台。</p>
+    <button id="confirmPayBtn" class="btn primary big" type="button">确认支付</button>
+    <button id="cancelPayBtn" class="btn ghost" type="button">取消</button>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>小账本管家 · 参赛作品：支付宝 PAYATHON 2026（Vibe Pay 赛道）+ 支付宝智能体涌现奖 2026（生活好帮手赛道）</p>
+  <p>数据只存在本机浏览器。演示模式不产生真实扣款。</p>
+</footer>
+
+<script src="alipay-config.example.js"></script>
+<script src="payment.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
